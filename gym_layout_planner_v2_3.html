@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>健身房設計 Pro (v2.3)</title>
+    <style>
+        :root {
+            --base-scale: 60px; /* 基礎: 1公尺 = 60px */
+            --bg-color: #121212;
+            --sidebar-bg: #1e1e1e;
+            --text-color: #e0e0e0;
+            --accent-color: #ff9800;
+            --selection-color: #00e5ff;
+            --room-handle-color: #2979ff;
+            --grid-major: #444;
+            --grid-minor: #2a2a2a;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            display: flex;
+            height: 100vh;
+            height: 100dvh;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow: hidden;
+        }
+
+        /* --- 佈局 (Desktop) --- */
+        #sidebar {
+            width: 320px;
+            background-color: var(--sidebar-bg);
+            padding: 15px;
+            box-shadow: 2px 0 15px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 20;
+            overflow-y: auto;
+            flex-shrink: 0;
+            border-right: 1px solid #333;
+        }
+
+        #canvas-wrapper {
+            flex-grow: 1;
+            position: relative;
+            background-color: #0d0d0d;
+            overflow: auto; /* 允許捲動 */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none; /* JS 接管 */
+            
+            /* 背景格線裝飾 */
+            background-image: 
+                linear-gradient(#1a1a1a 1px, transparent 1px),
+                linear-gradient(90deg, #1a1a1a 1px, transparent 1px);
+            background-size: 20px 20px;
+            
+            padding: 40px; /* 留白給手柄 */
+        }
+
+        /* --- 手機版佈局 --- */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            
+            #canvas-wrapper {
+                order: 1;
+                flex: 1;
+                align-items: flex-start;
+                justify-content: flex-start;
+                padding: 30px;
+                border-bottom: 1px solid #333;
+            }
+
+            #sidebar {
+                order: 2;
+                width: 100%;
+                height: 40vh;
+                min-height: 250px;
+                padding: 10px;
+                box-shadow: 0 -2px 10px rgba(0,0,0,0.5);
+            }
+
+            h2 { font-size: 1rem; }
+            .equipment-grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); }
+        }
+
+        /* --- 元件樣式 --- */
+        h2 { margin: 0; font-size: 1.1rem; color: #fff; border-bottom: 2px solid #444; padding-bottom: 8px; }
+        h3 { margin: 0 0 8px 0; font-size: 0.9rem; color: #aaa; }
+
+        .control-group {
+            background: #2a2a2a;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            flex-shrink: 0;
+        }
+
+        .input-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 5px;
+        }
+
+        label { color: #ccc; font-size: 0.85em; }
+        
+        input[type="number"] {
+            width: 60px;
+            background: #111;
+            border: 1px solid #444;
+            color: #fff;
+            padding: 6px;
+            border-radius: 4px;
+            text-align: center;
+            font-size: 16px; 
+        }
+
+        #area-display {
+            text-align: right;
+            font-weight: bold;
+            color: #4CAF50;
+            font-size: 0.85em;
+            padding-top: 5px;
+            border-top: 1px dashed #444;
+        }
+
+        .action-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        button {
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.9em;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+        button:disabled { opacity: 0.3; filter: grayscale(1); }
+        .btn-rotate { background: #2196F3; }
+        .btn-delete-one { background: #FF5722; }
+        .btn-clear { background: #d32f2f; width: 100%; margin-top: auto; flex-shrink: 0; }
+
+        /* 器材列表 */
+        #equipment-container {
+            flex-grow: 1;
+            overflow-y: auto;
+            touch-action: pan-y;
+            padding-right: 2px;
+            min-height: 0;
+        }
+        #equipment-container::-webkit-scrollbar { width: 4px; }
+        #equipment-container::-webkit-scrollbar-thumb { background: #555; border-radius: 2px; }
+
+        .equipment-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            padding-bottom: 20px;
+        }
+
+        .equip-item {
+            background: #333;
+            border: 1px solid #555;
+            padding: 8px;
+            border-radius: 6px;
+            cursor: grab;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 70px;
+            position: relative;
+            touch-action: none;
+            transition: transform 0.1s;
+        }
+        
+        .equip-item.pressing {
+            transform: scale(0.95);
+            background: #444;
+            border-color: var(--accent-color);
+            box-shadow: 0 0 8px var(--accent-color);
+        }
+
+        .item-color { width: 12px; height: 12px; border-radius: 50%; margin-bottom: 4px; box-shadow: 0 0 5px rgba(0,0,0,0.5); }
+        .item-name { font-size: 0.8em; font-weight: bold; text-align: center; }
+        .item-size { font-size: 0.7em; color: #888; margin-top: 2px;}
+
+        /* 拖曳分身 */
+        .ghost-drag {
+            position: fixed;
+            pointer-events: none;
+            opacity: 0.9;
+            z-index: 9999;
+            background: #444;
+            border: 2px solid var(--accent-color);
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.6);
+            transform: translate(-50%, -50%);
+        }
+
+        canvas {
+            background-color: #1a1a1a;
+            box-shadow: 0 0 40px rgba(0,0,0,0.8);
+            border: 1px solid #555;
+            display: block;
+            border-radius: 2px;
+            /* Canvas 內部邏輯接管，不允許瀏覽器預設縮放 */
+            touch-action: none; 
+        }
+
+        .instruction {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 6px 10px;
+            border-radius: 20px;
+            font-size: 0.75em;
+            pointer-events: none;
+            color: #eee;
+            border: 1px solid rgba(255,255,255,0.2);
+            z-index: 50;
+            backdrop-filter: blur(4px);
+        }
+
+        /* 視圖縮放控制項 (Zoom Controls) */
+        .zoom-controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 50;
+        }
+        .zoom-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: rgba(50, 50, 50, 0.9);
+            border: 1px solid #555;
+            color: white;
+            font-size: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+            padding: 0;
+        }
+        .zoom-btn:active { background: var(--accent-color); }
+
+    </style>
+</head>
+<body>
+
+    <!-- 側邊欄 -->
+    <div id="sidebar">
+        <h2>🏋️ 健身房設計 Pro v2.3</h2>
+        
+        <div class="control-group">
+            <div class="input-row">
+                <label>寬 (W)</label>
+                <input type="number" id="room-width" value="7" min="2" max="100" step="0.5">
+                <label>長 (L)</label>
+                <input type="number" id="room-length" value="16" min="2" max="100" step="0.5">
+            </div>
+            <div id="area-display">面積: 0 m² (0 坪)</div>
+        </div>
+
+        <div class="action-buttons">
+            <button id="btn-rotate" class="btn-rotate" disabled>🔄 旋轉</button>
+            <button id="btn-delete-one" class="btn-delete-one" disabled>❌ 刪除</button>
+        </div>
+
+        <div id="equipment-container">
+            <h3 style="font-size: 0.8em; color: #666; margin-bottom: 5px;">長按拖曳新增：</h3>
+            <div class="equipment-grid">
+                <!-- 原有器材 -->
+                <div class="equip-item" data-type="keiser" data-w="2" data-h="3" data-color="#ff9800">
+                    <div class="item-color" style="background: #ff9800;"></div>
+                    <div class="item-name">Keiser FT</div>
+                    <div class="item-size">2 x 3</div>
+                </div>
+                <div class="equip-item" data-type="rack" data-w="2" data-h="2" data-color="#e57373">
+                    <div class="item-color" style="background: #e57373;"></div>
+                    <div class="item-name">深蹲架</div>
+                    <div class="item-size">2 x 2</div>
+                </div>
+                <div class="equip-item" data-type="turf" data-w="1" data-h="1" data-color="#66bb6a">
+                    <div class="item-color" style="background: #66bb6a;"></div>
+                    <div class="item-name">草皮</div>
+                    <div class="item-size">1 x 1</div>
+                </div>
+                <div class="equip-item" data-type="platform" data-w="3" data-h="2" data-color="#424242">
+                    <div class="item-color" style="background: #424242; border: 1px solid gold;"></div>
+                    <div class="item-name">舉重台</div>
+                    <div class="item-size">3 x 2</div>
+                </div>
+                <div class="equip-item" data-type="bench" data-w="1" data-h="2" data-color="#29b6f6">
+                    <div class="item-color" style="background: #29b6f6;"></div>
+                    <div class="item-name">臥推椅</div>
+                    <div class="item-size">1 x 2</div>
+                </div>
+                <div class="equip-item" data-type="storage" data-w="3" data-h="1" data-color="#8d6e63">
+                    <div class="item-color" style="background: #8d6e63;"></div>
+                    <div class="item-name">置物架</div>
+                    <div class="item-size">3 x 1</div>
+                </div>
+                <div class="equip-item" data-type="counter" data-w="2" data-h="3" data-color="#607d8b">
+                    <div class="item-color" style="background: #607d8b;"></div>
+                    <div class="item-name">櫃檯</div>
+                    <div class="item-size">2 x 3</div>
+                </div>
+                <div class="equip-item" data-type="restroom" data-w="2" data-h="3" data-color="#009688">
+                    <div class="item-color" style="background: #009688;"></div>
+                    <div class="item-name">廁所</div>
+                    <div class="item-size">2 x 3</div>
+                </div>
+                <div class="equip-item" data-type="lounge" data-w="2" data-h="4" data-color="#9c27b0">
+                    <div class="item-color" style="background: #9c27b0;"></div>
+                    <div class="item-name">休息區</div>
+                    <div class="item-size">2 x 4</div>
+                </div>
+                <div class="equip-item" data-type="platetree" data-w="2" data-h="1" data-color="#546e7a">
+                    <div class="item-color" style="background: #546e7a;"></div>
+                    <div class="item-name">槓片車</div>
+                    <div class="item-size">2 x 1</div>
+                </div>
+                <div class="equip-item" data-type="barrack" data-w="1" data-h="1" data-color="#78909c">
+                    <div class="item-color" style="background: #78909c;"></div>
+                    <div class="item-name">槓架</div>
+                    <div class="item-size">1 x 1</div>
+                </div>
+                <div class="equip-item" data-type="plyobox" data-w="1.5" data-h="1.5" data-color="#ffa726">
+                    <div class="item-color" style="background: #ffa726;"></div>
+                    <div class="item-name">跳箱</div>
+                    <div class="item-size">1.5 x 1.5</div>
+                </div>
+
+                <!-- 新增：腳踏車 & 多功能訓練站 -->
+                <div class="equip-item" data-type="bike" data-w="1" data-h="2" data-color="#00acc1">
+                    <div class="item-color" style="background: #00acc1;"></div>
+                    <div class="item-name">腳踏車</div>
+                    <div class="item-size">1 x 2</div>
+                </div>
+                <div class="equip-item" data-type="multistation" data-w="2" data-h="2" data-color="#8e24aa">
+                    <div class="item-color" style="background: #8e24aa;"></div>
+                    <div class="item-name">多功能站</div>
+                    <div class="item-size">2 x 2</div>
+                </div>
+            </div>
+        </div>
+        
+        <button id="btn-clear-all" class="btn-clear">🗑️ 清空畫布</button>
+    </div>
+
+    <!-- 畫布區域 -->
+    <div id="canvas-wrapper">
+        <canvas id="gymCanvas"></canvas>
+        
+        <div class="instruction">
+            右下藍點：調整場地大小
+        </div>
+
+        <div class="zoom-controls">
+            <button class="zoom-btn" onclick="adjustZoom(0.1)">➕</button>
+            <button class="zoom-btn" onclick="adjustZoom(-0.1)">➖</button>
+        </div>
+    </div>
+
+<script>
+    /**
+     * Gym Layout Planner - Pro v2.3
+     * Features: Room Resizing (Handle), View Zooming, Mobile Optimized
+     */
+
+    const BASE_SCALE = 60; // 基礎: 60px = 1m
+    const GRID_STEP = 0.5;
+    const PING_FACTOR = 0.3025;
+    const HANDLE_RADIUS = 0.6; // m
+    const MIN_SIZE = 1.0; 
+
+    // DOM
+    const canvas = document.getElementById('gymCanvas');
+    const ctx = canvas.getContext('2d');
+    const inputW = document.getElementById('room-width');
+    const inputL = document.getElementById('room-length');
+    const areaText = document.getElementById('area-display');
+    const sidebarItems = document.querySelectorAll('.equip-item');
+    const btnRotate = document.getElementById('btn-rotate');
+    const btnDeleteOne = document.getElementById('btn-delete-one');
+    const btnClearAll = document.getElementById('btn-clear-all');
+
+    // State
+    let state = {
+        roomW: 7,
+        roomL: 16,
+        items: [],
+        selectedIndex: -1,
+        
+        zoomLevel: 1.0, // 視圖縮放比例
+        
+        mode: 'none', // 'drag-item', 'resize-item', 'resize-room'
+        targetIndex: -1,
+        startPos: { x: 0, y: 0 },
+        originalItemState: { x: 0, y: 0, w: 0, h: 0 },
+    };
+
+    function init() {
+        inputW.value = state.roomW;
+        inputL.value = state.roomL;
+
+        updateCanvasSize();
+        
+        // Listeners
+        inputW.addEventListener('change', () => updateCanvasSize(true));
+        inputL.addEventListener('change', () => updateCanvasSize(true));
+        
+        btnRotate.addEventListener('click', rotateSelectedItem);
+        btnDeleteOne.addEventListener('click', deleteSelectedItem);
+        btnClearAll.addEventListener('click', clearAllItems);
+
+        // Zoom (Wheel)
+        document.getElementById('canvas-wrapper').addEventListener('wheel', (e) => {
+            if (e.ctrlKey || e.metaKey) { // 避免與頁面滾動衝突，通常按住 Ctrl 縮放
+                e.preventDefault();
+                adjustZoom(e.deltaY > 0 ? -0.1 : 0.1);
+            }
+        });
+
+        setupSidebarInteractions();
+        setupCanvasInteractions();
+
+        window.addEventListener('resize', () => requestAnimationFrame(() => updateCanvasSize(false)));
+    }
+
+    // --- Core: Canvas Size & Zoom ---
+
+    function getPixelsPerMeter() {
+        return BASE_SCALE * state.zoomLevel;
+    }
+
+    window.adjustZoom = function(delta) {
+        let newZoom = state.zoomLevel + delta;
+        newZoom = Math.max(0.5, Math.min(newZoom, 3.0)); // 限制縮放範圍 0.5x ~ 3.0x
+        state.zoomLevel = newZoom;
+        updateCanvasSize(false);
+    }
+
+    function updateCanvasSize(fromInput = false) {
+        if (fromInput) {
+            let w = parseFloat(inputW.value) || 2;
+            let l = parseFloat(inputL.value) || 2;
+            w = Math.max(MIN_SIZE, Math.round(w / 0.5) * 0.5);
+            l = Math.max(MIN_SIZE, Math.round(l / 0.5) * 0.5);
+            state.roomW = w;
+            state.roomL = l;
+            inputW.value = w;
+            inputL.value = l;
+        }
+
+        const ppm = getPixelsPerMeter(); // 當前每公尺多少像素
+        const dpr = window.devicePixelRatio || 1;
+        
+        const cssW = state.roomW * ppm;
+        const cssH = state.roomL * ppm;
+        
+        if (canvas.width !== cssW * dpr || canvas.height !== cssH * dpr) {
+            canvas.width = cssW * dpr;
+            canvas.height = cssH * dpr;
+            canvas.style.width = cssW + 'px';
+            canvas.style.height = cssH + 'px';
+            ctx.scale(dpr, dpr);
+        }
+
+        // Update Area Text
+        const areaM2 = (state.roomW * state.roomL).toFixed(2);
+        const areaPing = (areaM2 * PING_FACTOR).toFixed(2);
+        areaText.textContent = `面積: ${areaM2} m² (${areaPing} 坪)`;
+        
+        draw();
+    }
+
+    function draw() {
+        const ppm = getPixelsPerMeter();
+        const viewW = state.roomW * ppm;
+        const viewH = state.roomL * ppm;
+        
+        // Clear
+        ctx.clearRect(0, 0, viewW, viewH);
+        ctx.fillStyle = '#1a1a1a';
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        // Grid (Adaptive)
+        ctx.lineWidth = 1;
+        // 根據縮放等級決定是否顯示 0.5m 線
+        const showMinor = state.zoomLevel > 0.6; 
+        
+        for (let m = 0; m <= state.roomW; m += 0.5) {
+            if (!showMinor && m % 1 !== 0) continue;
+            const x = m * ppm;
+            ctx.strokeStyle = (m % 1 === 0) ? '#444' : '#2a2a2a';
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, viewH); ctx.stroke();
+        }
+        for (let m = 0; m <= state.roomL; m += 0.5) {
+            if (!showMinor && m % 1 !== 0) continue;
+            const y = m * ppm;
+            ctx.strokeStyle = (m % 1 === 0) ? '#444' : '#2a2a2a';
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(viewW, y); ctx.stroke();
+        }
+
+        // Items
+        state.items.forEach((item, index) => {
+            const pxX = item.x * ppm;
+            const pxY = item.y * ppm;
+            const pxW = item.w * ppm;
+            const pxH = item.h * ppm;
+            
+            const isSelected = (index === state.selectedIndex);
+            
+            ctx.fillStyle = item.color;
+            ctx.fillRect(pxX, pxY, pxW, pxH);
+
+            // Border
+            ctx.lineWidth = isSelected ? 3 : 1;
+            ctx.strokeStyle = isSelected ? '#00e5ff' : '#000';
+            ctx.strokeRect(pxX, pxY, pxW, pxH);
+
+            // Item Resize Handle (White) - Only if zoomed in enough
+            if (isSelected && state.zoomLevel > 0.5) {
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(pxX + pxW, pxY + pxH, 6 * state.zoomLevel, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // Text - Hide if too small
+            if (pxW > 25 && pxH > 20) {
+                ctx.fillStyle = '#fff';
+                ctx.font = `bold ${14 * state.zoomLevel}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(item.label, pxX + pxW/2, pxY + pxH/2 - (5 * state.zoomLevel));
+                
+                if (state.zoomLevel > 0.8) {
+                    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+                    ctx.font = `${11 * state.zoomLevel}px Arial`;
+                    ctx.fillText(`${item.w}x${item.h}`, pxX + pxW/2, pxY + pxH/2 + (10 * state.zoomLevel));
+                }
+            }
+        });
+
+        // --- Room Resize Handle (Bottom-Right) ---
+        // 畫一個顯眼的三角形區域
+        const handleSize = 40 * state.zoomLevel;
+        ctx.beginPath();
+        ctx.moveTo(viewW - handleSize, viewH);
+        ctx.lineTo(viewW, viewH - handleSize);
+        ctx.lineTo(viewW, viewH);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(41, 121, 255, 0.3)';
+        ctx.fill();
+
+        // 藍色控制點
+        ctx.beginPath();
+        ctx.arc(viewW - (10 * state.zoomLevel), viewH - (10 * state.zoomLevel), 8 * state.zoomLevel, 0, Math.PI * 2);
+        ctx.fillStyle = '#2979ff';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+
+        updateButtonsUI();
+    }
+
+    function updateButtonsUI() {
+        const hasSelection = state.selectedIndex !== -1;
+        btnRotate.disabled = !hasSelection;
+        btnDeleteOne.disabled = !hasSelection;
+        btnRotate.style.opacity = hasSelection ? '1' : '0.5';
+        btnDeleteOne.style.opacity = hasSelection ? '1' : '0.5';
+    }
+
+    // --- Sidebar Drag Logic (分身) ---
+    function setupSidebarInteractions() {
+        let ghost = null;
+        let activeTouchId = null;
+        let dragItemData = null;
+        let pressTimer = null;
+        let startX = 0, startY = 0;
+
+        const createGhost = (x, y, data) => {
+            const ppm = getPixelsPerMeter();
+            ghost = document.createElement('div');
+            ghost.className = 'ghost-drag';
+            ghost.style.width = (data.w * ppm) + 'px';
+            ghost.style.height = (data.h * ppm) + 'px';
+            ghost.textContent = data.label;
+            ghost.style.backgroundColor = data.color;
+            ghost.style.left = x + 'px';
+            ghost.style.top = y + 'px';
+            document.body.appendChild(ghost);
+        };
+
+        const handleStart = (e) => {
+            if (e.type === 'touchstart' && e.touches.length > 1) return;
+            const t = e.type === 'touchstart' ? e.touches[0] : e;
+            const target = e.currentTarget;
+            startX = t.clientX; startY = t.clientY;
+            if (e.type === 'touchstart') activeTouchId = t.identifier;
+            
+            target.classList.add('pressing');
+            const delay = e.type === 'touchstart' ? 300 : 0;
+
+            pressTimer = setTimeout(() => {
+                target.classList.remove('pressing');
+                dragItemData = {
+                    type: target.dataset.type,
+                    w: parseFloat(target.dataset.w),
+                    h: parseFloat(target.dataset.h),
+                    color: target.dataset.color,
+                    label: target.querySelector('.item-name').textContent
+                };
+                createGhost(t.clientX, t.clientY, dragItemData);
+                if (e.type === 'touchstart') {
+                    document.addEventListener('touchmove', globalTouchMove, {passive:false});
+                    document.addEventListener('touchend', globalTouchEnd);
+                } else {
+                    document.addEventListener('mousemove', globalMouseMove);
+                    document.addEventListener('mouseup', globalMouseUp);
+                }
+            }, delay);
+        };
+
+        const handleMoveCheck = (e) => {
+            if (pressTimer) {
+                const t = e.type === 'touchmove' ? e.touches[0] : e;
+                if (Math.abs(t.clientX - startX) > 10 || Math.abs(t.clientY - startY) > 10) {
+                    clearTimeout(pressTimer);
+                    pressTimer = null;
+                    e.currentTarget.classList.remove('pressing');
+                }
+            }
+        };
+
+        const handleEndCheck = (e) => {
+            if (pressTimer) {
+                clearTimeout(pressTimer);
+                pressTimer = null;
+                e.currentTarget.classList.remove('pressing');
+            }
+        };
+
+        sidebarItems.forEach(item => {
+            item.addEventListener('touchstart', handleStart, {passive:true});
+            item.addEventListener('touchmove', handleMoveCheck, {passive:true});
+            item.addEventListener('touchend', handleEndCheck);
+            item.addEventListener('mousedown', handleStart);
+        });
+
+        const updateGhost = (x, y) => {
+            if (ghost) {
+                ghost.style.left = x + 'px';
+                ghost.style.top = y + 'px';
+            }
+        };
+
+        const globalTouchMove = (e) => {
+            e.preventDefault(); 
+            for(let i=0; i<e.changedTouches.length; i++) {
+                if(e.changedTouches[i].identifier === activeTouchId) {
+                    updateGhost(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+                }
+            }
+        };
+        const globalMouseMove = (e) => { e.preventDefault(); updateGhost(e.clientX, e.clientY); };
+
+        const dropItem = (x, y) => {
+            document.removeEventListener('touchmove', globalTouchMove);
+            document.removeEventListener('touchend', globalTouchEnd);
+            document.removeEventListener('mousemove', globalMouseMove);
+            document.removeEventListener('mouseup', globalMouseUp);
+
+            if (!ghost) return;
+            const r = canvas.getBoundingClientRect();
+            if (x > r.left && x < r.right && y > r.top && y < r.bottom) {
+                const ppm = getPixelsPerMeter();
+                const mx = (x - r.left) / ppm;
+                const my = (y - r.top) / ppm;
+                addItem(dragItemData, mx, my);
+            }
+            ghost.remove();
+            ghost = null;
+        };
+
+        const globalTouchEnd = (e) => dropItem(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        const globalMouseUp = (e) => dropItem(e.clientX, e.clientY);
+    }
+
+    // --- Canvas Interaction ---
+    function setupCanvasInteractions() {
+        const getPos = (e) => {
+            const r = canvas.getBoundingClientRect();
+            let cx, cy;
+            if (e.type.includes('touch')) {
+                cx = e.touches[0].clientX;
+                cy = e.touches[0].clientY;
+            } else {
+                cx = e.clientX;
+                cy = e.clientY;
+            }
+            const ppm = getPixelsPerMeter();
+            return {
+                x: (cx - r.left) / ppm,
+                y: (cy - r.top) / ppm,
+            };
+        };
+
+        const start = (e) => {
+            if (e.type === 'touchstart' && e.touches.length > 1) return;
+            const pos = getPos(e);
+            
+            // 0. Resize Room Handle (右下角)
+            const roomW = state.roomW;
+            const roomL = state.roomL;
+            // 距離檢測 (寬容度)
+            const dist = Math.sqrt(Math.pow(pos.x - roomW, 2) + Math.pow(pos.y - roomL, 2));
+            if (dist < HANDLE_RADIUS) {
+                state.mode = 'resize-room';
+                state.startPos = pos;
+                e.preventDefault();
+                bindGlobalEvents(e.type);
+                return;
+            }
+
+            // 1. Resize Item Handle
+            if (state.selectedIndex !== -1) {
+                const item = state.items[state.selectedIndex];
+                const handleX = item.x + item.w;
+                const handleY = item.y + item.h;
+                const distItem = Math.sqrt(Math.pow(pos.x - handleX, 2) + Math.pow(pos.y - handleY, 2));
+                
+                if (distItem < HANDLE_RADIUS) {
+                    state.mode = 'resize-item';
+                    state.targetIndex = state.selectedIndex;
+                    state.startPos = pos;
+                    state.originalItemState = { ...item };
+                    e.preventDefault();
+                    bindGlobalEvents(e.type);
+                    return;
+                }
+            }
+
+            // 2. Drag Item
+            let found = -1;
+            for (let i = state.items.length - 1; i >= 0; i--) {
+                const it = state.items[i];
+                if (pos.x >= it.x && pos.x <= it.x + it.w &&
+                    pos.y >= it.y && pos.y <= it.y + it.h) {
+                    found = i;
+                    break;
+                }
+            }
+
+            if (found !== -1) {
+                state.mode = 'drag-item';
+                state.targetIndex = found;
+                state.selectedIndex = found;
+                state.startPos = pos;
+                state.originalItemState = { ...state.items[found] };
+                
+                if (found !== state.items.length - 1) {
+                    const moved = state.items.splice(found, 1)[0];
+                    state.items.push(moved);
+                    state.selectedIndex = state.items.length - 1;
+                    state.targetIndex = state.items.length - 1;
+                }
+                e.preventDefault();
+                bindGlobalEvents(e.type);
+            } else {
+                state.mode = 'none';
+                state.selectedIndex = -1;
+            }
+            draw();
+        };
+
+        const bindGlobalEvents = (type) => {
+            if (type === 'touchstart') {
+                document.addEventListener('touchmove', onGlobalMove, {passive:false});
+                document.addEventListener('touchend', onGlobalEnd);
+            } else {
+                document.addEventListener('mousemove', onGlobalMove);
+                document.addEventListener('mouseup', onGlobalEnd);
+            }
+        };
+
+        const onGlobalMove = (e) => {
+            if (state.mode === 'none') return;
+            e.preventDefault();
+
+            // 重新計算位置 (Global Mouse Position -> Canvas Grid)
+            const r = canvas.getBoundingClientRect();
+            let cx, cy;
+            if (e.type.includes('touch')) {
+                cx = e.touches[0].clientX;
+                cy = e.touches[0].clientY;
+            } else {
+                cx = e.clientX;
+                cy = e.clientY;
+            }
+
+            const ppm = getPixelsPerMeter();
+            const currentX = (cx - r.left) / ppm;
+            const currentY = (cy - r.top) / ppm;
+
+            const dx = currentX - state.startPos.x;
+            const dy = currentY - state.startPos.y;
+
+            if (state.mode === 'resize-room') {
+                // 直接依據滑鼠位置決定大小 (對齊 0.5m)
+                let newW = Math.max(MIN_SIZE, Math.round(currentX / 0.5) * 0.5);
+                let newL = Math.max(MIN_SIZE, Math.round(currentY / 0.5) * 0.5);
+                state.roomW = newW;
+                state.roomL = newL;
+                inputW.value = newW;
+                inputL.value = newL;
+                updateCanvasSize(false);
+
+            } else if (state.mode === 'drag-item') {
+                const item = state.items[state.targetIndex];
+                item.x = state.originalItemState.x + dx;
+                item.y = state.originalItemState.y + dy;
+                draw();
+            } else if (state.mode === 'resize-item') {
+                const item = state.items[state.targetIndex];
+                let newW = state.originalItemState.w + dx;
+                let newH = state.originalItemState.h + dy;
+                newW = Math.max(MIN_SIZE, newW);
+                newH = Math.max(MIN_SIZE, newH);
+                item.w = newW;
+                item.h = newH;
+                draw();
+            }
+        };
+
+        const onGlobalEnd = (e) => {
+            document.removeEventListener('touchmove', onGlobalMove);
+            document.removeEventListener('touchend', onGlobalEnd);
+            document.removeEventListener('mousemove', onGlobalMove);
+            document.removeEventListener('mouseup', onGlobalEnd);
+
+            if (state.mode !== 'none') {
+                if (state.mode === 'drag-item') {
+                    const item = state.items[state.targetIndex];
+                    item.x = Math.round(item.x / GRID_STEP) * GRID_STEP;
+                    item.y = Math.round(item.y / GRID_STEP) * GRID_STEP;
+                    item.x = Math.max(0, Math.min(item.x, state.roomW - item.w));
+                    item.y = Math.max(0, Math.min(item.y, state.roomL - item.h));
+                } else if (state.mode === 'resize-item') {
+                    const item = state.items[state.targetIndex];
+                    item.w = Math.max(MIN_SIZE, Math.round(item.w / GRID_STEP) * GRID_STEP);
+                    item.h = Math.max(MIN_SIZE, Math.round(item.h / GRID_STEP) * GRID_STEP);
+                }
+                state.mode = 'none';
+                draw();
+            }
+        };
+
+        canvas.addEventListener('mousedown', start);
+        canvas.addEventListener('touchstart', start, {passive:false});
+        
+        canvas.addEventListener('dblclick', (e) => {
+            const pos = getPos(e);
+            for (let i = state.items.length - 1; i >= 0; i--) {
+                const it = state.items[i];
+                if (pos.x >= it.x && pos.x <= it.x + it.w && pos.y >= it.y && pos.y <= it.y + it.h) {
+                    state.items.splice(i, 1);
+                    state.selectedIndex = -1;
+                    draw();
+                    break;
+                }
+            }
+        });
+    }
+
+    function addItem(data, mx, my) {
+        let w = data.w;
+        let h = data.h;
+        // 磁吸對齊
+        let x = Math.round((mx - w/2) / GRID_STEP) * GRID_STEP;
+        let y = Math.round((my - h/2) / GRID_STEP) * GRID_STEP;
+        // 邊界檢查
+        x = Math.max(0, Math.min(x, state.roomW - w));
+        y = Math.max(0, Math.min(y, state.roomL - h));
+
+        state.items.push({
+            id: Date.now(),
+            x: x, y: y, w: w, h: h,
+            color: data.color,
+            label: data.label
+        });
+        state.selectedIndex = state.items.length - 1;
+        draw();
+    }
+
+    function rotateSelectedItem() {
+        if (state.selectedIndex === -1) return;
+        const item = state.items[state.selectedIndex];
+        const temp = item.w;
+        item.w = item.h;
+        item.h = temp;
+        // 簡單推回邊界
+        if (item.x + item.w > state.roomW) item.x = state.roomW - item.w;
+        if (item.y + item.h > state.roomL) item.y = state.roomL - item.h;
+        draw();
+    }
+
+    function deleteSelectedItem() {
+        if (state.selectedIndex === -1) return;
+        state.items.splice(state.selectedIndex, 1);
+        state.selectedIndex = -1;
+        draw();
+    }
+
+    function clearAllItems() {
+        if (state.items.length > 0 && confirm('確定要清空畫布嗎？')) {
+            state.items = [];
+            state.selectedIndex = -1;
+            draw();
+        }
+    }
+
+    init();
+
+</script>
+</body>
+</html>
