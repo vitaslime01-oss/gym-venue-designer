@@ -174,6 +174,7 @@ export function createEditor(container, state, { onEdit }) {
   const ptr = new THREE.Vector2();
   const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let drag = null; // { id, offX, offZ, moved }
+  let dragEnabled = false; // 預設鎖定：點擊僅選取，需明確開啟才能拖曳
 
   function ptrFromEvent(e) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -203,15 +204,17 @@ export function createEditor(container, state, { onEdit }) {
     const hit = hitItem(e);
     if (hit) {
       state.selectedId = hit.id;
-      const wrap = wrappers.get(hit.id);
-      pushUndo(state);
-      drag = {
-        id: hit.id, moved: false,
-        offX: hit.point.x - wrap.group.position.x,
-        offZ: hit.point.z - wrap.group.position.z,
-      };
-      controls.enabled = false;
-      try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* 合成事件無效 pointerId */ }
+      if (dragEnabled) {
+        const wrap = wrappers.get(hit.id);
+        pushUndo(state);
+        drag = {
+          id: hit.id, moved: false,
+          offX: hit.point.x - wrap.group.position.x,
+          offZ: hit.point.z - wrap.group.position.z,
+        };
+        controls.enabled = false;
+        try { renderer.domElement.setPointerCapture(e.pointerId); } catch { /* 合成事件無效 pointerId */ }
+      }
       onEdit('select');
     } else {
       if (state.selectedId != null) { state.selectedId = null; onEdit('select'); }
@@ -290,6 +293,7 @@ export function createEditor(container, state, { onEdit }) {
   return {
     sync, frameRoom, topView, focusAt,
     setLabels(v) { labelsVisible = v; for (const w of wrappers.values()) if (w.label) w.label.visible = v; },
+    setDragEnabled(v) { dragEnabled = v; if (!v) endDrag(); },
     setSpin(v) { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; },
   };
 }

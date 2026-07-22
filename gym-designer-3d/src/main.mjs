@@ -212,5 +212,17 @@ $('#btn-labels').addEventListener('click', e => {
   e.target.textContent = '標籤：' + (labelsOn ? '開' : '關');
 });
 
+// 拖曳鎖：預設鎖定，點擊僅選取；解鎖後才能拖動器材
+let dragOn = false;
+$('#btn-drag').addEventListener('click', e => {
+  dragOn = !dragOn;
+  editor.setDragEnabled(dragOn);
+  e.target.textContent = dragOn ? '🟢 拖曳：開啟' : '🔒 拖曳：鎖定';
+  e.target.classList.toggle('accent', dragOn);
+  $('#hint').textContent = dragOn
+    ? '點器材 = 選取拖曳 · 點空地 = 轉視角 · R 旋轉 · Ctrl+Z 復原'
+    : '點器材 = 選取 · 點空地 = 轉視角 · 滾輪縮放 · 要移動器材先解鎖左上角「拖曳」';
+});
+
 // ---------- go ----------
 refresh({ room: true });
