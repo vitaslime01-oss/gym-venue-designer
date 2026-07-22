@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>場館 3D Viewer v3</title>
+<style>
+  :root { color-scheme: dark; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #101318; font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; }
+  #app { position: fixed; inset: 0; }
+  .panel {
+    position: fixed; left: 16px; top: 16px; z-index: 10;
+    background: rgba(16,19,24,.78); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,.09); border-radius: 12px;
+    padding: 14px 16px; color: #e7e9ee; width: 250px;
+  }
+  .panel h1 { font-size: 15px; margin-bottom: 4px; }
+  .panel .sub { font-size: 12px; color: #9aa2af; line-height: 1.6; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    cursor: pointer; user-select: none; font-size: 12px; font-weight: 600;
+    color: #dfe3ea; background: #262c36; border: 1px solid rgba(255,255,255,.1);
+    padding: 6px 10px; border-radius: 8px;
+  }
+  .btn.on { background: #d7e04b; color: #14171c; border-color: transparent; }
+  .btn:hover { filter: brightness(1.15); }
+  #filebtn input { display: none; }
+  .src { margin-top: 10px; font-size: 11px; color: #7d8594; line-height: 1.5; }
+  .hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    z-index: 10; font-size: 12px; color: #8b93a1; background: rgba(16,19,24,.65);
+    padding: 6px 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,.07); white-space: nowrap; }
+  #err { position: fixed; inset: 0; display: none; place-items: center; z-index: 30;
+    color: #ff9b9b; font-size: 14px; text-align: center; padding: 40px; background: rgba(16,19,24,.9); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="panel">
+  <h1>場館 3D Viewer <span style="color:#d7e04b">v3</span></h1>
+  <div class="sub" id="meta">載入中…</div>
+  <div class="row">
+    <div class="btn" id="btn-labels">標籤：開</div>
+    <div class="btn" id="btn-spin">旋轉：關</div>
+    <div class="btn" id="btn-top">俯視</div>
+    <label class="btn" id="filebtn">載入 JSON<input type="file" accept=".json" /></label>
+  </div>
+  <div class="src" id="src"></div>
+</div>
+<div class="hint">拖曳 = 旋轉 · 滾輪 = 縮放 · 右鍵 = 平移</div>
+<div id="err">three.js 函式庫需連網載入。<br>請確認網路後重新整理。</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+window.addEventListener('error', () => { document.getElementById('err').style.display = 'grid'; });
+
+// ============ 內嵌快照（fetch 失敗時的 fallback；雙擊 file:// 開啟會走這裡） ============
+const EMBED = {"roomW":7,"roomL":16,"items":[
+ {"id":1782012015567,"x":5,"y":0,"w":2,"h":2.5,"color":"#009688","label":"廁所","type":"restroom"},
+ {"id":1782012046347,"x":5,"y":4,"w":2,"h":2,"color":"#e57373","label":"深蹲架","type":"rack"},
+ {"id":1782012066092,"x":5,"y":7,"w":2,"h":0.5,"color":"#546e7a","label":"槓片車","type":"platetree"},
+ {"id":1782012052074,"x":5,"y":8.5,"w":2,"h":2,"color":"#e57373","label":"深蹲架","type":"rack"},
+ {"id":1782011988937,"x":0,"y":13,"w":3,"h":2,"color":"#9c27b0","label":"休息區","type":"lounge"},
+ {"id":1782011996875,"x":0,"y":12,"w":2.5,"h":1,"color":"#8d6e63","label":"置物架","type":"storage"},
+ {"id":1782012249960,"x":0,"y":0,"w":1,"h":1,"color":"#ffa726","label":"跳箱","type":"plyobox"},
+ {"id":1782012373715,"x":0,"y":1,"w":1,"h":1,"color":"#ffa726","label":"跳箱","type":"plyobox"},
+ {"id":1782012394034,"x":5.5,"y":10.5,"w":1.5,"h":0.5,"color":"#29b6f6","label":"臥推椅","type":"bench"},
+ {"id":1782011977923,"x":5,"y":12.5,"w":2,"h":2.5,"color":"#607d8b","label":"櫃檯","type":"counter"},
+ {"id":1782013571888,"x":5.5,"y":3.5,"w":1.5,"h":0.5,"color":"#29b6f6","label":"臥推椅","type":"bench"},
+ {"id":1782013701620,"x":0,"y":15,"w":1,"h":1,"color":"#26a69a","label":"置物櫃","type":"custom","shape":"circle","height":1.5},
+ {"id":1782013789392,"x":0,"y":4,"w":0.5,"h":2,"color":"#ff9800","label":"Keiser FT","type":"keiser"},
+ {"id":1782013862615,"x":0,"y":8.5,"w":0.5,"h":2,"color":"#8e24aa","label":"多功能站","type":"multistation"}
+]};
+
+// 高度對照 — 與 v2.4 編輯器 HEIGHT_MAP 一致
+const HEIGHT_MAP = {
+  keiser: 2.3, rack: 2.4, turf: 0.05, platform: 0.12, bench: 0.5,
+  storage: 1.8, counter: 1.1, restroom: 2.2, lounge: 0.45, platetree: 1.2,
+  barrack: 1.3, plyobox: 0.6, bike: 1.2, multistation: 2.2
+};
+const DEFAULT_HEIGHT = 1.0;
+const itemHeight = it => (typeof it.height === 'number' && it.height > 0) ? it.height : (HEIGHT_MAP[it.type] || DEFAULT_HEIGHT);
+
+// ============ 基本場景 ============
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14171c);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 300);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.maxPolarAngle = Math.PI / 2.02;
+controls.minDistance = 3;
+controls.maxDistance = 60;
+
+scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x2a2620, 0.6));
+const key = new THREE.DirectionalLight(0xfff2dc, 2.0);
+key.position.set(10, 14, 8);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 1; key.shadow.camera.far = 50;
+key.shadow.camera.left = -16; key.shadow.camera.right = 16;
+key.shadow.camera.top = 16; key.shadow.camera.bottom = -16;
+key.shadow.bias = -0.0004;
+scene.add(key);
+const fill = new THREE.DirectionalLight(0x88a0ff, 0.45);
+fill.position.set(-8, 9, -7);
+scene.add(fill);
+
+// ============ 材質 ============
+const M = (c, r = 0.8, m = 0.05) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+const MAT = {
+  rubber: M(0x23262c, 0.95),
+  wall:  new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.9, side: THREE.BackSide }),
+  steel: M(0x9aa3b0, 0.4, 0.85),
+  frameDark: M(0x1f2530, 0.55, 0.5),
+  wood: M(0xb98a4e, 0.8),
+  padBlack: M(0x2a2d33, 0.9),
+};
+
+// ============ 標籤 sprite ============
+function makeLabel(text, color) {
+  const pad = 14, fs = 40;
+  const cv = document.createElement('canvas');
+  const cx = cv.getContext('2d');
+  cx.font = `600 ${fs}px "Microsoft JhengHei", sans-serif`;
+  const w = Math.ceil(cx.measureText(text).width) + pad * 2, h = fs + pad * 1.4;
+  cv.width = w; cv.height = h;
+  cx.font = `600 ${fs}px "Microsoft JhengHei", sans-serif`;
+  cx.fillStyle = 'rgba(14,16,20,.82)';
+  const r = 14;
+  cx.beginPath(); cx.roundRect(0, 0, w, h, r); cx.fill();
+  cx.strokeStyle = color; cx.lineWidth = 4; cx.beginPath(); cx.roundRect(2, 2, w - 4, h - 4, r); cx.stroke();
+  cx.fillStyle = '#eef1f6'; cx.textBaseline = 'middle'; cx.textAlign = 'center';
+  cx.fillText(text, w / 2, h / 2 + 2);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  const s = 0.010;
+  sp.scale.set(w * s, h * s, 1);
+  return sp;
+}
+
+// ============ 各 type 的 3D 造型 ============
+// 每個 builder 回傳一個 Group：以 footprint 中心為原點、底部貼地，w = X 向、d = Z 向
+const B = {};
+
+B.rack = (w, d, col) => { // 深蹲架：四柱 + 頂橫桿 + 引體桿 + 掛槓
+  const g = new THREE.Group(), H = 2.4, t = 0.08;
+  const ix = w / 2 - t, iz = d / 2 - t;
+  [[-ix,-iz],[ix,-iz],[-ix,iz],[ix,iz]].forEach(([x,z]) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(t, H, t), MAT.frameDark);
+    p.position.set(x, H/2, z); g.add(p);
+  });
+  [[-iz],[iz]].forEach(([z]) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(ix*2, t, t), MAT.frameDark);
+    b.position.set(0, H - t/2, z); g.add(b);
+  });
+  const pull = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, iz*2, 12), MAT.steel);
+  pull.rotation.x = Math.PI/2; pull.position.set(0, H - 0.06, 0); g.add(pull);
+  // 掛在 J 鉤上的槓鈴
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, w + 0.7, 12), MAT.steel);
+  bar.rotation.z = Math.PI/2; bar.position.set(0, 1.05, -iz + 0.15); g.add(bar);
+  [-1, 1].forEach(s => {
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 24), M(col, 0.85));
+    pl.rotation.z = Math.PI/2; pl.position.set(s * (w/2 + 0.18), 1.05, -iz + 0.15); g.add(pl);
+  });
+  return g;
+};
+
+B.bench = (w, d, col) => { // 臥推椅：椅墊 + 腳架
+  const g = new THREE.Group();
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.09, d * 0.7), M(col, 0.85));
+  pad.position.y = 0.42; g.add(pad);
+  const legG = new THREE.BoxGeometry(0.06, 0.38, 0.06);
+  [[-w*0.32, -d*0.18],[w*0.32, -d*0.18],[-w*0.32, d*0.18],[w*0.32, d*0.18]].forEach(([x,z]) => {
+    const l = new THREE.Mesh(legG, MAT.frameDark); l.position.set(x, 0.19, z); g.add(l);
+  });
+  return g;
+};
+
+B.plyobox = (w, d, col) => { // 跳箱：軟箱 + 淺色頂
+  const g = new THREE.Group(), H = 0.6;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w*0.92, H, d*0.92), M(col, 0.9));
+  box.position.y = H/2; g.add(box);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w*0.92, 0.05, d*0.92), M(0xe8e2d2, 0.9));
+  top.position.y = H + 0.025; g.add(top);
+  return g;
+};
+
+B.platetree = (w, d, col) => { // 槓片車：底座 + 兩柱掛槓片
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w*0.9, 0.08, d*0.9), MAT.frameDark);
+  base.position.y = 0.04; g.add(base);
+  [-w*0.25, w*0.25].forEach(x => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.1, 12), MAT.frameDark);
+    post.position.set(x, 0.63, 0); g.add(post);
+    [0.35, 0.62, 0.89].forEach((y, i) => {
+      const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.16 - i*0.03, 0.16 - i*0.03, 0.09, 20), M(col, 0.8));
+      pl.position.set(x, y, 0); g.add(pl);
+    });
+  });
+  return g;
+};
+
+B.keiser = (w, d, col) => { // Keiser FT：雙塔 + 頂梁（滑輪訓練機）
+  const g = new THREE.Group(), H = 2.3;
+  const tw = Math.min(w, 0.45);
+  [-d/2 + 0.25, d/2 - 0.25].forEach(z => {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(tw, H, 0.4), M(col, 0.7, 0.15));
+    tower.position.set(0, H/2, z); g.add(tower);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 10), MAT.steel);
+    arm.rotation.z = Math.PI/2; arm.position.set(tw*0.5, 1.5, z); g.add(arm);
+  });
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(tw, 0.12, d - 0.4), MAT.frameDark);
+  beam.position.set(0, H - 0.06, 0); g.add(beam);
+  return g;
+};
+
+B.multistation = (w, d, col) => { // 多功能站：框架 + 配重塊堆
+  const g = new THREE.Group(), H = 2.2;
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w,0.5), H, d*0.9), MAT.frameDark);
+  frame.position.y = H/2; g.add(frame);
+  const stack = new THREE.Mesh(new THREE.BoxGeometry(Math.min(w,0.5)*0.7, 0.9, d*0.3), M(col, 0.6, 0.3));
+  stack.position.set(0, 0.5, 0); g.add(stack);
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 16), MAT.steel);
+  top.rotation.x = Math.PI/2; top.position.set(0, H - 0.15, 0); g.add(top);
+  return g;
+};
+
+B.storage = (w, d, col) => { // 置物架：層架
+  const g = new THREE.Group(), H = 1.8;
+  [[-w/2+0.04],[w/2-0.04]].forEach(([x]) => {
+    [[-d/2+0.04],[d/2-0.04]].forEach(([z]) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, H, 0.06), M(col, 0.8));
+      p.position.set(x, H/2, z); g.add(p);
+    });
+  });
+  [0.35, 0.9, 1.45].forEach(y => {
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(w*0.96, 0.05, d*0.96), M(col, 0.85));
+    sh.position.y = y; g.add(sh);
+  });
+  return g;
+};
+
+B.counter = (w, d, col) => { // 櫃檯：主體 + 檯面 + 小螢幕
+  const g = new THREE.Group(), H = 1.05;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w*0.9, H, d*0.55), M(col, 0.85));
+  body.position.set(0, H/2, -d*0.15); g.add(body);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w*0.98, 0.06, d*0.62), MAT.wood);
+  top.position.set(0, H + 0.03, -d*0.15); g.add(top);
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, 0.03), M(0x11141a, 0.4, 0.3));
+  mon.position.set(0, H + 0.28, -d*0.15); g.add(mon);
+  return g;
+};
+
+B.lounge = (w, d, col) => { // 休息區：沙發 + 小桌
+  const g = new THREE.Group();
+  const sw = w * 0.6, sd = d * 0.42;
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.32, sd), M(col, 0.95));
+  seat.position.set(-w*0.15, 0.22, -d*0.2); g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.4, 0.14), M(col, 0.95));
+  back.position.set(-w*0.15, 0.55, -d*0.2 - sd/2 + 0.07); g.add(back);
+  [-1,1].forEach(s => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, sd), M(col, 0.95));
+    arm.position.set(-w*0.15 + s*(sw/2 + 0.07), 0.46, -d*0.2); g.add(arm);
+  });
+  const table = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24), MAT.wood);
+  table.position.set(w*0.25, 0.4, d*0.22); g.add(table);
+  const tleg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.38, 12), MAT.frameDark);
+  tleg.position.set(w*0.25, 0.19, d*0.22); g.add(tleg);
+  return g;
+};
+
+B.restroom = (w, d, col) => { // 廁所：隔間牆 + 門縫
+  const g = new THREE.Group(), H = 2.2, t = 0.08;
+  const mat = M(col, 0.9);
+  const wall = (ww, dd, x, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(ww, H, dd), mat);
+    m.position.set(x, H/2, z); g.add(m);
+  };
+  wall(w, t, 0, -d/2 + t/2);              // 後牆
+  wall(t, d, -w/2 + t/2, 0);              // 左牆
+  wall(t, d, w/2 - t/2, 0);               // 右牆
+  wall(w * 0.55, t, -w*0.225, d/2 - t/2); // 前牆（右側留門）
+  return g;
+};
+
+B.cylinder = (w, d, col, h) => {
+  const g = new THREE.Group();
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w,d)/2*0.95, Math.min(w,d)/2*0.95, h, 28), M(col, 0.8));
+  c.position.y = h/2; g.add(c);
+  return g;
+};
+
+B.fallback = (w, d, col, h) => {
+  const g = new THREE.Group();
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w*0.94, h, d*0.94), M(col, 0.85));
+  b.position.y = h/2; g.add(b);
+  return g;
+};
+
+// ============ 場景組裝 ============
+let world = null;
+let labels = [];
+
+function buildWorld(layout) {
+  if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose(); }); }
+  world = new THREE.Group();
+  labels = [];
+  const RW = layout.roomW, RL = layout.roomL;
+
+  // 地板
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(RW, RL), MAT.rubber);
+  floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
+  world.add(floor);
+  // 1m 網格線
+  const grid = new THREE.GridHelper(Math.max(RW, RL), Math.max(RW, RL), 0x30353d, 0x22262d);
+  grid.scale.set(RW / Math.max(RW, RL), 1, RL / Math.max(RW, RL));
+  grid.position.y = 0.004; world.add(grid);
+
+  // 牆（BackSide：從外面看得進去，鏡頭轉到哪都不擋視線）
+  const WH = 2.7;
+  const wallGeo = new THREE.BoxGeometry(RW, WH, RL);
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.92, side: THREE.BackSide });
+  const walls = new THREE.Mesh(wallGeo, wallMat);
+  walls.position.y = WH/2; walls.receiveShadow = true;
+  world.add(walls);
+  // 牆頂描邊
+  const edge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(RW, WH, RL)),
+    new THREE.LineBasicMaterial({ color: 0x59616d })
+  );
+  edge.position.y = WH/2; world.add(edge);
+
+  // 外圍地面
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(RW + 30, RL + 30), M(0x0e1116, 1));
+  ground.rotation.x = -Math.PI/2; ground.position.y = -0.01; ground.receiveShadow = true;
+  world.add(ground);
+
+  // 器材
+  for (const it of layout.items) {
+    const w = it.w, d = it.h; // 平面圖 h = 深度(Z)
+    const col = new THREE.Color(it.color || '#888');
+    let obj;
+    if (it.shape === 'circle') obj = B.cylinder(w, d, col, itemHeight(it));
+    else if (B[it.type]) obj = B[it.type](w, d, col);
+    else obj = B.fallback(w, d, col, itemHeight(it));
+    obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    // 平面座標 (x,y 左上角) → 3D：X 置中、y → Z
+    obj.position.set(it.x + w/2 - RW/2, 0, it.y + d/2 - RL/2);
+    world.add(obj);
+
+    const lb = makeLabel(it.label || it.type, it.color || '#999');
+    lb.position.set(obj.position.x, itemHeight(it) + 0.45, obj.position.z);
+    world.add(lb); labels.push(lb);
+  }
+
+  scene.add(world);
+
+  // 相機初始位
+  controls.target.set(0, 0.8, 0);
+  camera.position.set(RW * 1.1, Math.max(RW, RL) * 0.62, RL * 0.72);
+  controls.update();
+
+  // 面板資訊
+  const m2 = RW * RL, ping = m2 / 3.30579;
+  document.getElementById('meta').textContent =
+    `${RW}m × ${RL}m ＝ ${m2} m²（約 ${ping.toFixed(1)} 坪）· ${layout.items.length} 件物件`;
+}
+
+// ============ 資料載入 ============
+async function loadLayout() {
+  try {
+    const r = await fetch('gym-layout.json', { cache: 'no-store' });
+    if (!r.ok) throw 0;
+    const j = await r.json();
+    document.getElementById('src').textContent = '資料源：gym-layout.json（即時）';
+    return j;
+  } catch {
+    document.getElementById('src').textContent =
+      '資料源：內嵌快照（2026-06-21 存檔）。以 file:// 開啟時瀏覽器擋 fetch，如 JSON 有更新請按「載入 JSON」手動帶入。';
+    return EMBED;
+  }
+}
+
+document.querySelector('#filebtn input').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try { buildWorld(JSON.parse(rd.result));
+      document.getElementById('src').textContent = `資料源：${f.name}（手動載入）`;
+    } catch { alert('JSON 解析失敗'); }
+  };
+  rd.readAsText(f);
+});
+
+// ============ UI ============
+let showLabels = true, spin = false;
+document.getElementById('btn-labels').addEventListener('click', e => {
+  showLabels = !showLabels; labels.forEach(l => l.visible = showLabels);
+  e.target.textContent = '標籤：' + (showLabels ? '開' : '關');
+  e.target.classList.toggle('on', showLabels);
+});
+document.getElementById('btn-spin').addEventListener('click', e => {
+  spin = !spin; controls.autoRotate = spin; controls.autoRotateSpeed = 0.9;
+  e.target.textContent = '旋轉：' + (spin ? '開' : '關');
+  e.target.classList.toggle('on', spin);
+});
+document.getElementById('btn-top').addEventListener('click', () => {
+  camera.position.set(0.001, 24, 0.001);
+  controls.target.set(0, 0, 0); controls.update();
+});
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+buildWorld(await loadLayout());
+(function tick() { controls.update(); renderer.render(scene, camera); requestAnimationFrame(tick); })();
+</script>
+</body>
+</html>
