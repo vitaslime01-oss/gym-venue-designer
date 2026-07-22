@@ -63,11 +63,15 @@ export function createEditor(container, state, { onEdit }) {
 
     const grid = new THREE.GridHelper(Math.max(RW, RL), Math.max(RW, RL), 0x30353d, 0x22262d);
     grid.scale.set(RW / Math.max(RW, RL), 1, RL / Math.max(RW, RL));
-    grid.position.y = 0.004;
+    grid.position.y = 0.01;
     roomGroup.add(grid);
 
+    // 牆用 BoxGeometry 六面材質陣列：頂/底面設 invisible——
+    // 底面與地板完全共面會 z-fighting（地板閃爍的元兇）
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.92, side: THREE.BackSide });
+    const hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
     const walls = new THREE.Mesh(new THREE.BoxGeometry(RW, WH, RL),
-      new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.92, side: THREE.BackSide }));
+      [sideMat, sideMat, hiddenMat, hiddenMat, sideMat, sideMat]); // +x,-x,+y(頂),-y(底),+z,-z
     walls.position.y = WH / 2; walls.receiveShadow = true;
     roomGroup.add(walls);
     const edge = new THREE.LineSegments(
@@ -76,7 +80,7 @@ export function createEditor(container, state, { onEdit }) {
     edge.position.y = WH / 2; roomGroup.add(edge);
 
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(RW + 40, RL + 40), M(0x0e1116, 1));
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.01; ground.receiveShadow = true;
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true;
     roomGroup.add(ground);
 
     scene.add(roomGroup);

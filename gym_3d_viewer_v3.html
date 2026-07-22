@@ -337,10 +337,12 @@ function buildWorld(layout) {
   grid.position.y = 0.004; world.add(grid);
 
   // 牆（BackSide：從外面看得進去，鏡頭轉到哪都不擋視線）
+  // 頂/底面 invisible：底面與地板共面會 z-fighting（地板閃爍）
   const WH = 2.7;
   const wallGeo = new THREE.BoxGeometry(RW, WH, RL);
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.92, side: THREE.BackSide });
-  const walls = new THREE.Mesh(wallGeo, wallMat);
+  const hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
+  const walls = new THREE.Mesh(wallGeo, [wallMat, wallMat, hiddenMat, hiddenMat, wallMat, wallMat]);
   walls.position.y = WH/2; walls.receiveShadow = true;
   world.add(walls);
   // 牆頂描邊
@@ -352,7 +354,7 @@ function buildWorld(layout) {
 
   // 外圍地面
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(RW + 30, RL + 30), M(0x0e1116, 1));
-  ground.rotation.x = -Math.PI/2; ground.position.y = -0.01; ground.receiveShadow = true;
+  ground.rotation.x = -Math.PI/2; ground.position.y = -0.05; ground.receiveShadow = true;
   world.add(ground);
 
   // 器材
