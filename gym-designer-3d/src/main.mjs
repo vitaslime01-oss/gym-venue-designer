@@ -6,6 +6,7 @@ import {
 import { initModelMap } from './models.mjs';
 import { createEditor } from './editor.mjs';
 import { createMinimap } from './minimap.mjs';
+import { readStoredTheme, storeTheme, applyDocumentTheme, otherTheme } from './theme.mjs';
 
 const $ = sel => document.querySelector(sel);
 const AUTOSAVE_KEY = 'gym3d_autosave_v1';
@@ -24,9 +25,13 @@ async function loadInitial() {
 await initModelMap();
 const state = createState(await loadInitial());
 
+// ---------- 主題（深/淺色）----------
+// index.html 的 head 已先套過 data-theme 防閃爍，這裡只是取回同一個值
+let themeName = applyDocumentTheme(readStoredTheme());
+
 // ---------- editor + minimap ----------
-const editor = createEditor($('#viewport'), state, { onEdit: kind => refresh({ room: false }) });
-const minimap = createMinimap($('#minimap'), state, (x, y) => editor.focusAt(x, y));
+const editor = createEditor($('#viewport'), state, { onEdit: kind => refresh({ room: false }), theme: themeName });
+const minimap = createMinimap($('#minimap'), state, (x, y) => editor.focusAt(x, y), themeName);
 
 function autosave() {
   try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(serialize(state))); } catch { }
@@ -211,6 +216,21 @@ $('#btn-labels').addEventListener('click', e => {
   editor.setLabels(labelsOn);
   e.target.textContent = '標籤：' + (labelsOn ? '開' : '關');
 });
+
+// ---------- 深/淺色 ----------
+function renderThemeBtn() {
+  // 按鈕顯示「按下去會變成什麼」
+  $('#btn-theme').textContent = themeName === 'dark' ? '☀️ 淺色' : '🌙 深色';
+}
+function setTheme(name) {
+  themeName = storeTheme(name);
+  applyDocumentTheme(themeName);
+  editor.setTheme(themeName);
+  minimap.setTheme(themeName);
+  renderThemeBtn();
+}
+renderThemeBtn();
+$('#btn-theme').addEventListener('click', () => setTheme(otherTheme(themeName)));
 
 // 拖曳鎖：預設鎖定，點擊僅選取；解鎖後才能拖動器材
 let dragOn = false;

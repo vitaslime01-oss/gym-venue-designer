@@ -1,6 +1,9 @@
 // minimap.mjs — 俯視小地圖：即時同步 + 點擊 view-jump
-export function createMinimap(canvas, state, onJump) {
+import { paletteOf } from './theme.mjs';
+
+export function createMinimap(canvas, state, onJump, theme = 'dark') {
   const ctx = canvas.getContext('2d');
+  let pal = paletteOf(theme).minimap;
 
   function draw() {
     const W = canvas.width, H = canvas.height;
@@ -10,9 +13,9 @@ export function createMinimap(canvas, state, onJump) {
     const ox = (W - state.roomW * sc) / 2, oy = (H - state.roomL * sc) / 2;
 
     // 房間
-    ctx.fillStyle = '#1b1f26';
+    ctx.fillStyle = pal.room;
     ctx.fillRect(ox, oy, state.roomW * sc, state.roomL * sc);
-    ctx.strokeStyle = '#59616d'; ctx.lineWidth = 1.5;
+    ctx.strokeStyle = pal.stroke; ctx.lineWidth = 1.5;
     ctx.strokeRect(ox, oy, state.roomW * sc, state.roomL * sc);
 
     // 物件
@@ -27,7 +30,7 @@ export function createMinimap(canvas, state, onJump) {
         ctx.fillRect(ox + it.x * sc, oy + it.y * sc, it.w * sc, it.h * sc);
       }
       if (it.id === state.selectedId) {
-        ctx.strokeStyle = '#d7e04b'; ctx.lineWidth = 2;
+        ctx.strokeStyle = pal.selection; ctx.lineWidth = 2;
         ctx.strokeRect(ox + it.x * sc - 1, oy + it.y * sc - 1, it.w * sc + 2, it.h * sc + 2);
       }
     }
@@ -45,5 +48,8 @@ export function createMinimap(canvas, state, onJump) {
     if (x >= 0 && y >= 0 && x <= state.roomW && y <= state.roomL) onJump(x, y);
   });
 
-  return { draw };
+  return {
+    draw,
+    setTheme(name) { pal = paletteOf(name).minimap; draw(); },
+  };
 }

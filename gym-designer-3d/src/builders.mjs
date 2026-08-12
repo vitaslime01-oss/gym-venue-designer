@@ -2,6 +2,7 @@
 // 每個 builder 回傳 Group：footprint 中心為原點、底貼地，w = X 向、d = Z 向
 import * as THREE from 'three';
 import { itemHeight } from './state.mjs';
+import { THEMES } from './theme.mjs';
 
 const M = (c, r = 0.8, m = 0.05) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
 const MAT = {
@@ -225,7 +226,7 @@ export function buildGeometryFigure(it) {
 }
 
 // 標籤 sprite
-export function makeLabel(text, color) {
+export function makeLabel(text, color, labelPal = THEMES.dark.label) {
   const pad = 14, fs = 40;
   const cv = document.createElement('canvas');
   const cx = cv.getContext('2d');
@@ -233,11 +234,11 @@ export function makeLabel(text, color) {
   const w = Math.ceil(cx.measureText(text).width) + pad * 2, h = fs + pad * 1.4;
   cv.width = w; cv.height = h;
   cx.font = `600 ${fs}px "Microsoft JhengHei", sans-serif`;
-  cx.fillStyle = 'rgba(14,16,20,.82)';
+  cx.fillStyle = labelPal.bg;
   cx.beginPath(); cx.roundRect(0, 0, w, h, 14); cx.fill();
   cx.strokeStyle = color; cx.lineWidth = 4;
   cx.beginPath(); cx.roundRect(2, 2, w - 4, h - 4, 14); cx.stroke();
-  cx.fillStyle = '#eef1f6'; cx.textBaseline = 'middle'; cx.textAlign = 'center';
+  cx.fillStyle = labelPal.text; cx.textBaseline = 'middle'; cx.textAlign = 'center';
   cx.fillText(text, w / 2, h / 2 + 2);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;

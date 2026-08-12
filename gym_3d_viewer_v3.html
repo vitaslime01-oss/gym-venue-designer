@@ -5,44 +5,94 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>場館 3D Viewer v3</title>
 <style>
-  :root { color-scheme: dark; }
+  /* 深色為預設；淺色由 <html data-theme="light"> 覆寫。與 3D 設計工具共用同一個 localStorage 鍵 */
+  :root {
+    color-scheme: dark;
+    --bg: #101318;
+    --panel-bg: rgba(16,19,24,.78);
+    --border: rgba(255,255,255,.09);
+    --border-soft: rgba(255,255,255,.07);
+    --text: #e7e9ee;
+    --sub: #9aa2af;
+    --dim: #7d8594;
+    --muted: #8b93a1;
+    --btn-bg: #262c36;
+    --btn-text: #dfe3ea;
+    --btn-border: rgba(255,255,255,.1);
+    --accent-bg: #d7e04b;
+    --accent-text: #14171c;
+    --overlay-bg: rgba(16,19,24,.65);
+    --err-bg: rgba(16,19,24,.9);
+    --err-text: #ff9b9b;
+    --hover: 1.15;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #eef1f5;
+    --panel-bg: rgba(255,255,255,.86);
+    --border: rgba(16,24,40,.12);
+    --border-soft: rgba(16,24,40,.10);
+    --text: #1c2230;
+    --sub: #4a5462;
+    --dim: #6c7480;
+    --muted: #5b6472;
+    --btn-bg: #eaeef4;
+    --btn-text: #2b3444;
+    --btn-border: rgba(16,24,40,.14);
+    --accent-bg: #4d7c0f;
+    --accent-text: #ffffff;
+    --overlay-bg: rgba(255,255,255,.82);
+    --err-bg: rgba(238,241,245,.92);
+    --err-text: #b3261e;
+    --hover: 0.96;
+  }
+
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; overflow: hidden; background: #101318; font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; }
   #app { position: fixed; inset: 0; }
   .panel {
     position: fixed; left: 16px; top: 16px; z-index: 10;
-    background: rgba(16,19,24,.78); backdrop-filter: blur(8px);
-    border: 1px solid rgba(255,255,255,.09); border-radius: 12px;
-    padding: 14px 16px; color: #e7e9ee; width: 250px;
+    background: var(--panel-bg); backdrop-filter: blur(8px);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 16px; color: var(--text); width: 250px;
   }
   .panel h1 { font-size: 15px; margin-bottom: 4px; }
-  .panel .sub { font-size: 12px; color: #9aa2af; line-height: 1.6; margin-bottom: 10px; }
+  .panel h1 span { color: var(--accent-bg); }
+  .panel .sub { font-size: 12px; color: var(--sub); line-height: 1.6; margin-bottom: 10px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .btn {
     cursor: pointer; user-select: none; font-size: 12px; font-weight: 600;
-    color: #dfe3ea; background: #262c36; border: 1px solid rgba(255,255,255,.1);
+    color: var(--btn-text); background: var(--btn-bg); border: 1px solid var(--btn-border);
     padding: 6px 10px; border-radius: 8px;
   }
-  .btn.on { background: #d7e04b; color: #14171c; border-color: transparent; }
-  .btn:hover { filter: brightness(1.15); }
+  .btn.on { background: var(--accent-bg); color: var(--accent-text); border-color: transparent; }
+  .btn:hover { filter: brightness(var(--hover)); }
   #filebtn input { display: none; }
-  .src { margin-top: 10px; font-size: 11px; color: #7d8594; line-height: 1.5; }
+  .src { margin-top: 10px; font-size: 11px; color: var(--dim); line-height: 1.5; }
   .hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
-    z-index: 10; font-size: 12px; color: #8b93a1; background: rgba(16,19,24,.65);
-    padding: 6px 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,.07); white-space: nowrap; }
+    z-index: 10; font-size: 12px; color: var(--muted); background: var(--overlay-bg);
+    padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border-soft); white-space: nowrap; }
   #err { position: fixed; inset: 0; display: none; place-items: center; z-index: 30;
-    color: #ff9b9b; font-size: 14px; text-align: center; padding: 40px; background: rgba(16,19,24,.9); }
+    color: var(--err-text); font-size: 14px; text-align: center; padding: 40px; background: var(--err-bg); }
 </style>
+<script>
+  // 在第一次繪製前套好主題，避免閃一下
+  try {
+    document.documentElement.dataset.theme =
+      localStorage.getItem('gym3d_theme_v1') === 'light' ? 'light' : 'dark';
+  } catch { /* 無痕模式讀不到就用預設深色 */ }
+</script>
 </head>
 <body>
 <div id="app"></div>
 <div class="panel">
-  <h1>場館 3D Viewer <span style="color:#d7e04b">v3</span></h1>
+  <h1>場館 3D Viewer <span>v3</span></h1>
   <div class="sub" id="meta">載入中…</div>
   <div class="row">
     <div class="btn" id="btn-labels">標籤：開</div>
     <div class="btn" id="btn-spin">旋轉：關</div>
     <div class="btn" id="btn-top">俯視</div>
+    <div class="btn" id="btn-theme">☀️ 淺色</div>
     <label class="btn" id="filebtn">載入 JSON<input type="file" accept=".json" /></label>
   </div>
   <div class="src" id="src"></div>
@@ -99,8 +149,30 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 app.appendChild(renderer.domElement);
 
+// ============ 主題調色盤 ============
+// 本檔要能以 file:// 直接雙擊開啟，無法 import gym-designer-3d/src/theme.mjs（相對模組被 CORS 擋），
+// 故在此內嵌一份。改色時兩邊要一起改，theme.mjs 為主。
+const PALETTES = {
+  dark: {
+    bg: 0x14171c, floor: 0x23262c, ground: 0x0e1116,
+    gridMain: 0x30353d, gridSub: 0x22262d, wall: 0x3a4048, edge: 0x59616d,
+    hemiSky: 0xbfd6ff, hemiGround: 0x2a2620, hemiInt: 0.6,
+    keyColor: 0xfff2dc, keyInt: 2.0, fillColor: 0x88a0ff, fillInt: 0.45,
+    labelBg: 'rgba(14,16,20,.82)', labelText: '#eef1f6',
+  },
+  light: {
+    bg: 0xe9edf3, floor: 0xe4e7ec, ground: 0xd3d8e0,
+    gridMain: 0xb4bcc8, gridSub: 0xcdd3dc, wall: 0xdadfe6, edge: 0x98a1af,
+    hemiSky: 0xffffff, hemiGround: 0xc6ccd6, hemiInt: 1.05,
+    keyColor: 0xfff6e8, keyInt: 1.35, fillColor: 0xdce6ff, fillInt: 0.3,
+    labelBg: 'rgba(255,255,255,.9)', labelText: '#1c2230',
+  },
+};
+let themeName = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+let pal = PALETTES[themeName];
+
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x14171c);
+scene.background = new THREE.Color(pal.bg);
 
 const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 300);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -110,8 +182,9 @@ controls.maxPolarAngle = Math.PI / 2.02;
 controls.minDistance = 3;
 controls.maxDistance = 60;
 
-scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x2a2620, 0.6));
-const key = new THREE.DirectionalLight(0xfff2dc, 2.0);
+const hemi = new THREE.HemisphereLight(pal.hemiSky, pal.hemiGround, pal.hemiInt);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(pal.keyColor, pal.keyInt);
 key.position.set(10, 14, 8);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -120,15 +193,15 @@ key.shadow.camera.left = -16; key.shadow.camera.right = 16;
 key.shadow.camera.top = 16; key.shadow.camera.bottom = -16;
 key.shadow.bias = -0.0004;
 scene.add(key);
-const fill = new THREE.DirectionalLight(0x88a0ff, 0.45);
+const fill = new THREE.DirectionalLight(pal.fillColor, pal.fillInt);
 fill.position.set(-8, 9, -7);
 scene.add(fill);
 
 // ============ 材質 ============
 const M = (c, r = 0.8, m = 0.05) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
 const MAT = {
-  rubber: M(0x23262c, 0.95),
-  wall:  new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.9, side: THREE.BackSide }),
+  rubber: M(pal.floor, 0.95),
+  wall:  new THREE.MeshStandardMaterial({ color: pal.wall, roughness: 0.9, side: THREE.BackSide }),
   steel: M(0x9aa3b0, 0.4, 0.85),
   frameDark: M(0x1f2530, 0.55, 0.5),
   wood: M(0xb98a4e, 0.8),
@@ -144,11 +217,11 @@ function makeLabel(text, color) {
   const w = Math.ceil(cx.measureText(text).width) + pad * 2, h = fs + pad * 1.4;
   cv.width = w; cv.height = h;
   cx.font = `600 ${fs}px "Microsoft JhengHei", sans-serif`;
-  cx.fillStyle = 'rgba(14,16,20,.82)';
+  cx.fillStyle = pal.labelBg;
   const r = 14;
   cx.beginPath(); cx.roundRect(0, 0, w, h, r); cx.fill();
   cx.strokeStyle = color; cx.lineWidth = 4; cx.beginPath(); cx.roundRect(2, 2, w - 4, h - 4, r); cx.stroke();
-  cx.fillStyle = '#eef1f6'; cx.textBaseline = 'middle'; cx.textAlign = 'center';
+  cx.fillStyle = pal.labelText; cx.textBaseline = 'middle'; cx.textAlign = 'center';
   cx.fillText(text, w / 2, h / 2 + 2);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -320,9 +393,18 @@ B.fallback = (w, d, col, h) => {
 // ============ 場景組裝 ============
 let world = null;
 let labels = [];
+let currentLayout = null; // 換主題要用同一份資料重建
 
-function buildWorld(layout) {
-  if (world) { scene.remove(world); world.traverse(o => { o.geometry?.dispose(); }); }
+function buildWorld(layout, { keepCamera = false } = {}) {
+  currentLayout = layout;
+  if (world) {
+    scene.remove(world);
+    // 標籤 sprite 的 CanvasTexture 要自己 dispose，否則反覆重建（換主題）會累積在 GPU
+    world.traverse(o => {
+      o.geometry?.dispose();
+      if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); }
+    });
+  }
   world = new THREE.Group();
   labels = [];
   const RW = layout.roomW, RL = layout.roomL;
@@ -332,7 +414,7 @@ function buildWorld(layout) {
   floor.rotation.x = -Math.PI/2; floor.receiveShadow = true;
   world.add(floor);
   // 1m 網格線
-  const grid = new THREE.GridHelper(Math.max(RW, RL), Math.max(RW, RL), 0x30353d, 0x22262d);
+  const grid = new THREE.GridHelper(Math.max(RW, RL), Math.max(RW, RL), pal.gridMain, pal.gridSub);
   grid.scale.set(RW / Math.max(RW, RL), 1, RL / Math.max(RW, RL));
   grid.position.y = 0.004; world.add(grid);
 
@@ -340,7 +422,7 @@ function buildWorld(layout) {
   // 頂/底面 invisible：底面與地板共面會 z-fighting（地板閃爍）
   const WH = 2.7;
   const wallGeo = new THREE.BoxGeometry(RW, WH, RL);
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.92, side: THREE.BackSide });
+  const wallMat = new THREE.MeshStandardMaterial({ color: pal.wall, roughness: 0.92, side: THREE.BackSide });
   const hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
   const walls = new THREE.Mesh(wallGeo, [wallMat, wallMat, hiddenMat, hiddenMat, wallMat, wallMat]);
   walls.position.y = WH/2; walls.receiveShadow = true;
@@ -348,12 +430,12 @@ function buildWorld(layout) {
   // 牆頂描邊
   const edge = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(RW, WH, RL)),
-    new THREE.LineBasicMaterial({ color: 0x59616d })
+    new THREE.LineBasicMaterial({ color: pal.edge })
   );
   edge.position.y = WH/2; world.add(edge);
 
   // 外圍地面
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(RW + 30, RL + 30), M(0x0e1116, 1));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(RW + 30, RL + 30), M(pal.ground, 1));
   ground.rotation.x = -Math.PI/2; ground.position.y = -0.05; ground.receiveShadow = true;
   world.add(ground);
 
@@ -372,14 +454,17 @@ function buildWorld(layout) {
 
     const lb = makeLabel(it.label || it.type, it.color || '#999');
     lb.position.set(obj.position.x, itemHeight(it) + 0.45, obj.position.z);
+    lb.visible = showLabels;
     world.add(lb); labels.push(lb);
   }
 
   scene.add(world);
 
-  // 相機初始位
-  controls.target.set(0, 0.8, 0);
-  camera.position.set(RW * 1.1, Math.max(RW, RL) * 0.62, RL * 0.72);
+  // 相機初始位（換主題重建時不動鏡頭，否則視角會被彈回去）
+  if (!keepCamera) {
+    controls.target.set(0, 0.8, 0);
+    camera.position.set(RW * 1.1, Math.max(RW, RL) * 0.62, RL * 0.72);
+  }
   controls.update();
 
   // 面板資訊
@@ -429,6 +514,24 @@ document.getElementById('btn-spin').addEventListener('click', e => {
 document.getElementById('btn-top').addEventListener('click', () => {
   camera.position.set(0.001, 24, 0.001);
   controls.target.set(0, 0, 0); controls.update();
+});
+
+// 深/淺色：光與背景就地改，房間與標籤靠重建（標籤底色隨主題）
+const themeBtn = document.getElementById('btn-theme');
+const renderThemeBtn = () => themeBtn.textContent = themeName === 'dark' ? '☀️ 淺色' : '🌙 深色';
+renderThemeBtn();
+themeBtn.addEventListener('click', () => {
+  themeName = themeName === 'dark' ? 'light' : 'dark';
+  pal = PALETTES[themeName];
+  document.documentElement.dataset.theme = themeName;
+  try { localStorage.setItem('gym3d_theme_v1', themeName); } catch { }
+  scene.background.set(pal.bg);
+  hemi.color.set(pal.hemiSky); hemi.groundColor.set(pal.hemiGround); hemi.intensity = pal.hemiInt;
+  key.color.set(pal.keyColor); key.intensity = pal.keyInt;
+  fill.color.set(pal.fillColor); fill.intensity = pal.fillInt;
+  MAT.rubber.color.set(pal.floor); MAT.wall.color.set(pal.wall);
+  if (currentLayout) buildWorld(currentLayout, { keepCamera: true });
+  renderThemeBtn();
 });
 
 addEventListener('resize', () => {

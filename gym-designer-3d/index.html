@@ -5,48 +5,101 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>場館 3D 設計工具</title>
 <style>
-  :root { color-scheme: dark; }
+  /* 深色為預設；淺色由 <html data-theme="light"> 覆寫（切換鈕寫 localStorage，見 src/theme.mjs） */
+  :root {
+    color-scheme: dark;
+    --bg: #101318;
+    --panel: #171b21;
+    --border: rgba(255,255,255,.07);
+    --border-strong: rgba(255,255,255,.12);
+    --text: #e7e9ee;
+    --muted: #8b93a1;
+    --label: #aab1bd;
+    --dim: #7d8594;
+    --input-bg: #10141a;
+    --btn-bg: #262c36;
+    --btn-text: #dfe3ea;
+    --btn-border: rgba(255,255,255,.1);
+    --accent-bg: #d7e04b;
+    --accent-text: #14171c;
+    --danger-bg: #6e2b2b;
+    --danger-text: #f2e6e6;
+    --card-bg: #10141a;
+    --card-border: rgba(255,255,255,.09);
+    --overlay-bg: rgba(16,19,24,.65);
+    --minimap-bg: rgba(16,19,24,.7);
+    --err-bg: rgba(16,19,24,.92);
+    --err-text: #ff9b9b;
+    --hover: 1.18;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #eef1f5;
+    --panel: #ffffff;
+    --border: rgba(16,24,40,.10);
+    --border-strong: rgba(16,24,40,.18);
+    --text: #1c2230;
+    --muted: #5b6472;
+    --label: #4a5462;
+    --dim: #6c7480;
+    --input-bg: #f6f8fb;
+    --btn-bg: #eaeef4;
+    --btn-text: #2b3444;
+    --btn-border: rgba(16,24,40,.14);
+    --accent-bg: #4d7c0f;
+    --accent-text: #ffffff;
+    --danger-bg: #b3261e;
+    --danger-text: #ffffff;
+    --card-bg: #ffffff;
+    --card-border: rgba(16,24,40,.12);
+    --overlay-bg: rgba(255,255,255,.82);
+    --minimap-bg: rgba(255,255,255,.82);
+    --err-bg: rgba(238,241,245,.94);
+    --err-text: #b3261e;
+    --hover: 0.96; /* 淺色底提亮會糊掉，改用壓暗當 hover */
+  }
+
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; overflow: hidden; background: #101318;
-    font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; color: #e7e9ee; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg);
+    font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; color: var(--text); }
   #layout { display: flex; height: 100%; }
 
   /* ---- sidebar ---- */
   #sidebar { width: 300px; flex: none; overflow-y: auto; padding: 14px;
-    background: #171b21; border-right: 1px solid rgba(255,255,255,.07); }
+    background: var(--panel); border-right: 1px solid var(--border); }
   #sidebar h1 { font-size: 16px; margin-bottom: 2px; }
-  #sidebar h1 b { color: #d7e04b; }
-  .note { font-size: 11.5px; color: #8b93a1; line-height: 1.5; }
+  #sidebar h1 b { color: var(--accent-bg); }
+  .note { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
   section { margin-top: 16px; }
-  section > h2 { font-size: 12.5px; color: #aab1bd; letter-spacing: .5px;
-    margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.07); padding-bottom: 4px; }
+  section > h2 { font-size: 12.5px; color: var(--label); letter-spacing: .5px;
+    margin-bottom: 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
   .frow { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 12.5px; }
-  .frow label { flex: none; width: 74px; color: #aab1bd; }
+  .frow label { flex: none; width: 74px; color: var(--label); }
   .frow input[type=number], .frow input[type=text], .frow select {
-    flex: 1; min-width: 0; background: #10141a; color: #e7e9ee; border: 1px solid rgba(255,255,255,.12);
+    flex: 1; min-width: 0; background: var(--input-bg); color: var(--text); border: 1px solid var(--border-strong);
     border-radius: 6px; padding: 5px 8px; font-size: 12.5px; }
   .frow input[type=color] { width: 36px; height: 28px; border: none; background: none; padding: 0; }
-  .frow input[type=range] { flex: 1; }
+  .frow input[type=range] { flex: 1; accent-color: var(--accent-bg); }
   .btn { cursor: pointer; user-select: none; font-size: 12px; font-weight: 600;
-    color: #dfe3ea; background: #262c36; border: 1px solid rgba(255,255,255,.1);
+    color: var(--btn-text); background: var(--btn-bg); border: 1px solid var(--btn-border);
     padding: 6px 10px; border-radius: 8px; display: inline-block; }
-  .btn:hover { filter: brightness(1.18); }
-  .btn.accent { background: #d7e04b; color: #14171c; border-color: transparent; }
-  .btn.danger { background: #6e2b2b; }
+  .btn:hover { filter: brightness(var(--hover)); }
+  .btn.accent { background: var(--accent-bg); color: var(--accent-text); border-color: transparent; }
+  .btn.danger { background: var(--danger-bg); color: var(--danger-text); border-color: transparent; }
   .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
   #filebtn input { display: none; }
 
   /* palette */
   #palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .card { position: relative; display: flex; align-items: center; gap: 7px; cursor: pointer;
-    background: #10141a; border: 1px solid rgba(255,255,255,.09); border-radius: 8px;
+    background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px;
     padding: 7px 8px; font-size: 12px; }
-  .card:hover { border-color: #d7e04b; }
+  .card:hover { border-color: var(--accent-bg); }
   .card i { width: 12px; height: 12px; border-radius: 4px; flex: none; }
   .card span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .card em { font-style: normal; font-size: 10px; color: #7d8594; flex: none; }
+  .card em { font-style: normal; font-size: 10px; color: var(--dim); flex: none; }
   .card b { position: absolute; top: -6px; right: -4px; width: 16px; height: 16px;
-    border-radius: 50%; background: #6e2b2b; color: #fff; font-size: 11px;
+    border-radius: 50%; background: var(--danger-bg); color: var(--danger-text); font-size: 11px;
     display: grid; place-items: center; cursor: pointer; }
 
   /* ---- viewport ---- */
@@ -54,15 +107,22 @@
   #viewport { position: absolute; inset: 0; }
   #viewport canvas { display: block; }
   #minimap { position: absolute; top: 12px; right: 12px; width: 150px; height: 260px;
-    background: rgba(16,19,24,.7); border: 1px solid rgba(255,255,255,.12);
+    background: var(--minimap-bg); border: 1px solid var(--border-strong);
     border-radius: 10px; cursor: pointer; z-index: 5; }
   #hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
-    font-size: 11.5px; color: #8b93a1; background: rgba(16,19,24,.65);
-    padding: 5px 14px; border-radius: 20px; border: 1px solid rgba(255,255,255,.07);
+    font-size: 11.5px; color: var(--muted); background: var(--overlay-bg);
+    padding: 5px 14px; border-radius: 20px; border: 1px solid var(--border);
     white-space: nowrap; z-index: 5; }
   #err { position: fixed; inset: 0; display: none; place-items: center; z-index: 40;
-    color: #ff9b9b; font-size: 14px; text-align: center; padding: 40px; background: rgba(16,19,24,.92); }
+    color: var(--err-text); font-size: 14px; text-align: center; padding: 40px; background: var(--err-bg); }
 </style>
+<script>
+  // 在第一次繪製前就套好主題，避免深色閃一下再變淺色
+  try {
+    document.documentElement.dataset.theme =
+      localStorage.getItem('gym3d_theme_v1') === 'light' ? 'light' : 'dark';
+  } catch { /* 無痕模式讀不到就用預設深色 */ }
+</script>
 </head>
 <body>
 <div id="layout">
@@ -130,6 +190,7 @@
         <div class="btn" id="btn-frame">環視</div>
         <div class="btn" id="btn-topview">俯視</div>
         <div class="btn" id="btn-labels">標籤：開</div>
+        <div class="btn" id="btn-theme">☀️ 淺色</div>
       </div>
     </section>
 

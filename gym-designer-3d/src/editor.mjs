@@ -4,13 +4,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildGeometryFigure, makeLabel } from './builders.mjs';
 import { getModelFigure } from './models.mjs';
 import { itemHeight, moveItem, pushUndo, aisleWarnings } from './state.mjs';
+import { paletteOf } from './theme.mjs';
 
 const M = (c, r = 0.9, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
 
 // 影響外觀的欄位簽名——變了才重建 figure
 const sigOf = it => JSON.stringify([it.w, it.h, it.type, it.color, it.shape, it.height, it.label, it.model, it.rot]);
 
-export function createEditor(container, state, { onEdit }) {
+export function createEditor(container, state, { onEdit, theme = 'dark' }) {
+  let pal = paletteOf(theme);
+
   // ---------- renderer / scene ----------
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -21,7 +24,7 @@ export function createEditor(container, state, { onEdit }) {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x14171c);
+  scene.background = new THREE.Color(pal.scene.bg);
 
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -31,15 +34,16 @@ export function createEditor(container, state, { onEdit }) {
   controls.minDistance = 2;
   controls.maxDistance = 80;
 
-  scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x2a2620, 0.6));
-  const key = new THREE.DirectionalLight(0xfff2dc, 2.0);
+  const hemi = new THREE.HemisphereLight(pal.lights.hemiSky, pal.lights.hemiGround, pal.lights.hemiInt);
+  scene.add(hemi);
+  const key = new THREE.DirectionalLight(pal.lights.keyColor, pal.lights.keyInt);
   key.position.set(10, 14, 8);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
   key.shadow.camera.near = 1; key.shadow.camera.far = 60;
   key.shadow.bias = -0.0004;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0x88a0ff, 0.45);
+  const fill = new THREE.DirectionalLight(pal.lights.fillColor, pal.lights.fillInt);
   fill.position.set(-8, 9, -7);
   scene.add(fill);
 
@@ -56,19 +60,19 @@ export function createEditor(container, state, { onEdit }) {
     key.shadow.camera.top = shadowHalf; key.shadow.camera.bottom = -shadowHalf;
     key.shadow.camera.updateProjectionMatrix();
 
-    floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(RW, RL), M(0x23262c, 0.95));
+    floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(RW, RL), M(pal.scene.floor, 0.95));
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.receiveShadow = true;
     roomGroup.add(floorMesh);
 
-    const grid = new THREE.GridHelper(Math.max(RW, RL), Math.max(RW, RL), 0x30353d, 0x22262d);
+    const grid = new THREE.GridHelper(Math.max(RW, RL), Math.max(RW, RL), pal.scene.gridMain, pal.scene.gridSub);
     grid.scale.set(RW / Math.max(RW, RL), 1, RL / Math.max(RW, RL));
     grid.position.y = 0.01;
     roomGroup.add(grid);
 
     // 牆用 BoxGeometry 六面材質陣列：頂/底面設 invisible——
     // 底面與地板完全共面會 z-fighting（地板閃爍的元兇）
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.92, side: THREE.BackSide });
+    const sideMat = new THREE.MeshStandardMaterial({ color: pal.scene.wall, roughness: 0.92, side: THREE.BackSide });
     const hiddenMat = new THREE.MeshBasicMaterial({ visible: false });
     const walls = new THREE.Mesh(new THREE.BoxGeometry(RW, WH, RL),
       [sideMat, sideMat, hiddenMat, hiddenMat, sideMat, sideMat]); // +x,-x,+y(頂),-y(底),+z,-z
@@ -76,10 +80,10 @@ export function createEditor(container, state, { onEdit }) {
     roomGroup.add(walls);
     const edge = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(RW, WH, RL)),
-      new THREE.LineBasicMaterial({ color: 0x59616d }));
+      new THREE.LineBasicMaterial({ color: pal.scene.edge }));
     edge.position.y = WH / 2; roomGroup.add(edge);
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(RW + 40, RL + 40), M(0x0e1116, 1));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(RW + 40, RL + 40), M(pal.scene.ground, 1));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true;
     roomGroup.add(ground);
 
@@ -126,10 +130,12 @@ export function createEditor(container, state, { onEdit }) {
         wrappers.set(it.id, wrap);
       }
       if (wrap.sig !== sig) {
+        // 標籤 sprite 的 CanvasTexture 要自己 dispose，否則反覆重建（換主題、改名）會累積在 GPU
+        if (wrap.label) { wrap.label.material.map?.dispose(); wrap.label.material.dispose(); }
         wrap.group.clear();
         wrap.sig = sig;
         makeFigure(wrap, it);
-        wrap.label = makeLabel(it.label || it.type, it.color || '#999');
+        wrap.label = makeLabel(it.label || it.type, it.color || '#999', pal.label);
         wrap.label.position.y = itemHeight(it) + 0.45;
         wrap.label.visible = labelsVisible;
         wrap.group.add(wrap.label);
@@ -149,7 +155,7 @@ export function createEditor(container, state, { onEdit }) {
     if (selBox) { scene.remove(selBox); selBox = null; }
     const wrap = state.selectedId != null ? wrappers.get(state.selectedId) : null;
     if (wrap) {
-      selBox = new THREE.BoxHelper(wrap.group, 0xd7e04b);
+      selBox = new THREE.BoxHelper(wrap.group, pal.scene.selection);
       scene.add(selBox);
     }
   }
@@ -157,7 +163,9 @@ export function createEditor(container, state, { onEdit }) {
   // ---------- aisle warnings ----------
   const warnGroup = new THREE.Group();
   scene.add(warnGroup);
-  const warnMat = new THREE.MeshBasicMaterial({ color: 0xe53935, transparent: true, opacity: 0.32, depthWrite: false });
+  const warnMat = new THREE.MeshBasicMaterial({
+    color: pal.scene.warn, transparent: true, opacity: pal.scene.warnOpacity, depthWrite: false,
+  });
 
   function syncWarnings() {
     warnGroup.clear();
@@ -290,8 +298,22 @@ export function createEditor(container, state, { onEdit }) {
   rebuildRoom();
   frameRoom();
 
+  // 換主題：光與背景就地改，房間與器材靠 sig 失效重建（標籤底色隨主題）
+  function setTheme(name) {
+    pal = paletteOf(name);
+    scene.background.set(pal.scene.bg);
+    hemi.color.set(pal.lights.hemiSky);
+    hemi.groundColor.set(pal.lights.hemiGround);
+    hemi.intensity = pal.lights.hemiInt;
+    key.color.set(pal.lights.keyColor); key.intensity = pal.lights.keyInt;
+    fill.color.set(pal.lights.fillColor); fill.intensity = pal.lights.fillInt;
+    warnMat.color.set(pal.scene.warn); warnMat.opacity = pal.scene.warnOpacity;
+    for (const w of wrappers.values()) w.sig = null;
+    sync(true);
+  }
+
   return {
-    sync, frameRoom, topView, focusAt,
+    sync, frameRoom, topView, focusAt, setTheme,
     setLabels(v) { labelsVisible = v; for (const w of wrappers.values()) if (w.label) w.label.visible = v; },
     setDragEnabled(v) { dragEnabled = v; if (!v) endDrag(); },
     setSpin(v) { controls.autoRotate = v; controls.autoRotateSpeed = 0.9; },
