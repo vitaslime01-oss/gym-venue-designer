@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>場館設計工具</title>
+<style>
+  :root { color-scheme: dark; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { min-height: 100%; background: #101318; color: #e7e9ee;
+    font-family: "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif;
+    display: flex; justify-content: center; padding: 48px 20px 64px; }
+  main { width: 100%; max-width: 760px; }
+  h1 { font-size: 26px; letter-spacing: .5px; }
+  h1 b { color: #d7e04b; }
+  .lede { margin-top: 8px; font-size: 13.5px; color: #8b93a1; line-height: 1.7; }
+  .grid { margin-top: 28px; display: grid; gap: 12px; }
+  a.tool { display: block; text-decoration: none; color: inherit;
+    background: #171b21; border: 1px solid rgba(255,255,255,.08); border-radius: 12px;
+    padding: 16px 18px; transition: border-color .15s, transform .15s; }
+  a.tool:hover { border-color: #d7e04b; transform: translateY(-1px); }
+  a.tool h2 { font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  a.tool .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .5px;
+    background: #262c36; color: #aab1bd; border-radius: 20px; padding: 2px 8px; }
+  a.tool .tag.main { background: #d7e04b; color: #14171c; }
+  a.tool p { margin-top: 7px; font-size: 12.5px; color: #8b93a1; line-height: 1.65; }
+  footer { margin-top: 32px; font-size: 11.5px; color: #6d7583; line-height: 1.8;
+    border-top: 1px solid rgba(255,255,255,.07); padding-top: 16px; }
+  code { background: #1c2129; border-radius: 4px; padding: 1px 5px; font-size: 11px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>場館 <b>設計</b> 工具</h1>
+  <p class="lede">
+    規劃訓練工作室平面配置的一組網頁工具。可以擺器材、量走道、看 3D 立體效果，
+    存成一份共用的配置檔在各工具之間互通。全部在瀏覽器裡跑，不需要安裝任何東西。
+  </p>
+
+  <div class="grid">
+    <a class="tool" href="./gym-designer-3d/">
+      <h2>🧱 3D 場館設計工具 <span class="tag main">主要</span></h2>
+      <p>直接在 3D 場景裡拖曳擺放器材（0.5 m 吸附、出界自動修正），內建 14 種器材＋可自訂，
+         走道太窄會標紅警示，附俯視小地圖與復原／重做，配置可下載成 JSON。</p>
+    </a>
+
+    <a class="tool" href="./gym_3d_viewer_v3.html">
+      <h2>👁 3D 檢視器 v3 <span class="tag">唯讀</span></h2>
+      <p>只看不編輯的 360° 環繞檢視，每種器材有專屬造型，可切標籤顯示、自動旋轉、一鍵俯視。</p>
+    </a>
+
+    <a class="tool" href="./gym_layout_planner_v2_4.html">
+      <h2>📐 2D 平面規劃器 v2.4 <span class="tag">平面</span></h2>
+      <p>由上而下的平面編輯器，適合快速抓格局與坪數。與 3D 工具共用同一份配置檔。</p>
+    </a>
+  </div>
+
+  <footer>
+    三個工具共用根目錄的 <code>gym-layout.json</code> 作為預設配置。
+    在 3D 工具改完後按「下載 JSON」，覆蓋這個檔案即可同步到其他工具。<br>
+    擬真模型：把 <code>.glb</code> 放進 <code>gym-designer-3d/models/</code> 並登記 <code>model-map.json</code>，
+    該類器材會自動換成擬真外觀，缺檔則沿用內建幾何造型。
+  </footer>
+</main>
+</body>
+</html>
